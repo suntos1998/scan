@@ -75,7 +75,7 @@ async function home(_, live) {
 }
 
 async function paper() {
-  page("กระดาษคำตอบ", [30, 50].map(n => `<h2>แบบ ${n} ข้อ</h2><a class="dl" href="sheets/${n}-a4.png" download="กระดาษคำตอบ-${n}ข้อ-A4.png">A4 มี 2 ชุดต่อแผ่น</a><a class="dl" href="sheets/${n}-half.png" download="กระดาษคำตอบ-${n}ข้อ-ครึ่งA4.png">ครึ่ง A4 มี 1 ชุด</a>`).join("") + '<p>พิมพ์แล้วต้องเห็นจุดดำครบทั้งสี่มุม ถ้าขาด ให้เลือกพิมพ์แบบพอดีกับหน้ากระดาษ</p>', "#/");
+  page("กระดาษคำตอบ", [30, 50].map(n => `<h2>แบบ ${n} ข้อ</h2><a class="dl" href="sheets/${n}-a4.png?v=10" download="กระดาษคำตอบ-${n}ข้อ-A4.png">A4 มี 2 ชุดต่อแผ่น</a><a class="dl" href="sheets/${n}-half.png?v=10" download="กระดาษคำตอบ-${n}ข้อ-ครึ่งA4.png">ครึ่ง A4 มี 1 ชุด</a>`).join("") + '<p>พิมพ์แล้วต้องเห็นจุดดำครบทั้งสี่มุม ถ้าขาด ให้เลือกพิมพ์แบบพอดีกับหน้ากระดาษ</p>', "#/");
 }
 
 /* ---------- 2. ตั้งค่าเฉลย ---------- */
@@ -122,6 +122,7 @@ async function setup(id, live) {
 }
 
 /* ---------- 3. สแกน ---------- */
+const UNSURE = "กางกระดาษให้เรียบ และหลบเงาที่ทับมุม";
 const jpeg = (cv, q) => new Promise((ok, no) => cv.toBlob(b => b ? b.arrayBuffer().then(ok, no) : no(new Error("บันทึกภาพไม่ได้")), "image/jpeg", q));
 function crop(cv, x, y, w, h) { const c = document.createElement("canvas"), S = OMR.S; c.width = w * S; c.height = h * S; c.getContext("2d").drawImage(cv, x * S, y * S, w * S, h * S, 0, 0, w * S, h * S); return c; }
 function qCrop(cv, n, q) { const L = OMR.LAYOUT[n], [x, y] = OMR.bubble(n, q, 0); return crop(cv, Math.max(0, x - 11), y - L.vp * 0.75, 15 + 4 * L.hp, L.vp * 1.5); }
@@ -138,7 +139,7 @@ async function scan(id, live) {
   const count = () => { $("#count").textContent = keyMode ? "ถ่ายกระดาษเฉลย" : `ตรวจแล้ว ${list.length} แผ่น`; };
   count();
   const small = document.createElement("canvas"), big = document.createElement("canvas"), sc = small.getContext("2d", { willReadFrequently: true }), bc = big.getContext("2d", { willReadFrequently: true });
-  let stream = null, stop = false, busy = false, prev = null, steady = 0, gone = 9, last = null, manual = false, reads = [], lost = 0, peek = 0, wake = null;
+  let stream = null, stop = false, busy = false, prev = null, steady = 0, gone = 9, last = null, manual = false, reads = [], lost = 0, peek = 0, unsure = false, wake = null;
   cleanup = () => { stop = true; if (stream) stream.getTracks().forEach(t => t.stop()); if (wake) wake.release().catch(() => {}); };
 
   function look(srcEl, w, h) { // ดูภาพย่อ
@@ -146,7 +147,7 @@ async function scan(id, live) {
     sc.drawImage(srcEl, 0, 0, small.width, small.height);
     return { d: OMR.detect(OMR.toGray(sc.getImageData(0, 0, small.width, small.height).data, small.width, small.height), small.width, small.height), k: w / small.width };
   }
-  function full(srcEl, w, h, d, k) { big.width = w; big.height = h; bc.drawImage(srcEl, 0, 0, w, h); return OMR.process(bc.getImageData(0, 0, w, h), d, k); }
+  function full(srcEl, w, h, d, k) { big.width = w; big.height = h; bc.drawImage(srcEl, 0, 0, w, h); const r = OMR.process(bc.getImageData(0, 0, w, h), d, k); unsure = !!(r && r.unsure); return unsure ? null : r; }
   function outline(d) {
     const w = small.width, h = small.height; if (ov.width !== w || ov.height !== h) { ov.width = w; ov.height = h; }
     const c = ov.getContext("2d"); c.clearRect(0, 0, w, h); if (!d) return;
@@ -166,7 +167,7 @@ async function scan(id, live) {
       keyNote = m ? `อ่านเฉลยได้ ${s.n - m} ข้อ อีก ${m} ข้อให้กดเลือกเอง` : `อ่านเฉลยครบ ${s.n} ข้อ กรุณาตรวจทาน`;
       go(exit); return true;
     }
-    const nameCv = crop(cv, 6, 25, 136, 21), nameImg = await jpeg(nameCv, 0.8);
+    const nameCv = crop(cv, 10, 27, 128, 19), nameImg = await jpeg(nameCv, 0.8);
     if (s.keySig && OMR.isSame({ ans: r.ans, sig: r.sig }, { ans: s.keyAns || s.key, sig: s.keySig }) && await ask(`<h2>แผ่นนี้เหมือนกระดาษเฉลย</h2><img class="name" alt="กรอบชื่อแผ่นนี้" src="${src(nameImg)}">`, [["ไม่บันทึก เป็นกระดาษเฉลย"], ["บันทึก เป็นของนักเรียน", "sec"]]) !== 1) { hint("วางกระดาษคำตอบของนักเรียน"); return true; }
     // เทียบซ้ำโดยไม่นับข้อที่ยังรอครูยืนยัน
     const same = list.findIndex(o => { const a = [], b = []; r.ans.forEach((v, i) => { if (v !== null) { a.push(v); b.push(o.ans[i]); } }); return a.length > r.n / 2 && OMR.isSame({ ans: a, sig: r.sig }, { ans: b, sig: o.sig }); });
@@ -196,7 +197,7 @@ async function scan(id, live) {
     try {
       const im = await createImageBitmap(f), k = Math.min(1, 2400 / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = im.width * k; c.height = im.height * k; c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
       const v = look(c, c.width, c.height), r = v.d && full(c, c.width, c.height, v.d, v.k);
-      if (!r) hint("หาจุดดำไม่ครบสี่มุม ลองถ่ายใหม่"); else await accept(r, true);
+      if (!r) hint(unsure ? UNSURE : "หาจุดดำไม่ครบสี่มุม ลองถ่ายใหม่"); else await accept(r, true);
     } catch (e) { console.error(e); hint("เปิดรูปนี้ไม่ได้"); }
     busy = false;
   }
@@ -229,14 +230,15 @@ async function scan(id, live) {
           lost = 0;
           const mv = prev ? Math.max(...d.pts.map((p, i) => Math.hypot(p.x - prev.pts[i].x, p.y - prev.pts[i].y))) : 99;
           prev = d; steady = mv < small.width * 0.012 ? steady + 1 : 0;
-          if (manual) { const r = full(video, w, h, d, k); if (r) { gone = 0; reads = []; await accept(r, true); prev = null; } else hint("ภาพไม่ชัด ลองอีกครั้ง"); }
+          if (manual) { const r = full(video, w, h, d, k); if (r) { gone = 0; reads = []; await accept(r, true); prev = null; } else hint(unsure ? UNSURE : "ภาพไม่ชัด ลองอีกครั้ง"); }
           else if (gone) {
-            const mm = Math.hypot(d.pts[1].x - d.pts[0].x, d.pts[1].y - d.pts[0].y) * k / 136;
+            const mm = Math.hypot(d.pts[1].x - d.pts[0].x, d.pts[1].y - d.pts[0].y) * k / 138;
             if (mm < 3) hint("เข้าใกล้อีกนิด");
             else if (steady < 2) hint("ถือนิ่ง ๆ");
             else {
               const r = full(video, w, h, d, k);
-              if (r && r.sharp < 12) hint("ภาพไม่ชัด รอโฟกัส");
+              if (unsure) hint(UNSURE);
+              else if (r && r.sharp < 12) hint("ภาพไม่ชัด รอโฟกัส");
               else if (r) {
                 const eq = reads.find(o => o.n === r.n && o.ans.every((a, i) => a === r.ans[i]));
                 reads.push({ n: r.n, ans: r.ans.slice(), why: r.why.slice() });
@@ -343,7 +345,7 @@ function workbook(s, list) {
   const pct = s.pct || 27, a = analyse(s, list, pct), H = v => ({ v, s: 1 }), C = v => ({ v, s: 2 });
   const rows = [[{ v: title(s), s: 5 }], [`${s.n} ข้อ ข้อละ ${num(s.points)} คะแนน ตรวจ ${list.length} แผ่น`], [H("แผ่นที่"), H("ชื่อ-นามสกุล / ชั้น / เลขที่"), H("คะแนน"), H("คะแนนเต็ม"), ...s.key.map((_, i) => H(i + 1))], [C(""), C("เฉลย"), C(""), C(""), ...s.key.map(k => ({ v: CH[k], s: 3 }))]];
   const heights = {}, images = [];
-  list.forEach((o, i) => { heights[rows.length] = 45; images.push({ row: rows.length, col: 1, data: new Uint8Array(o.name), w: 350, h: 54 }); rows.push([C(i + 1), "", C(Math.round(right(s, o.ans) * s.points * 100) / 100), C(Math.round(s.n * s.points * 100) / 100), ...o.ans.map((v, q) => ({ v: letter(v), s: v === s.key[q] ? 3 : 2 }))]); });
+  list.forEach((o, i) => { heights[rows.length] = 45; images.push({ row: rows.length, col: 1, data: new Uint8Array(o.name), w: 350, h: 52 }); rows.push([C(i + 1), "", C(Math.round(right(s, o.ans) * s.points * 100) / 100), C(Math.round(s.n * s.points * 100) / 100), ...o.ans.map((v, q) => ({ v: letter(v), s: v === s.key[q] ? 3 : 2 }))]); });
   const D = v => ({ v: v === null ? "–" : Math.round(v * 100) / 100, s: 4 });
   const it = [[{ v: title(s), s: 5 }], [a.g ? `กลุ่มสูง-ต่ำ ${pct}% กลุ่มละ ${a.g} คน` : "มีไม่ถึง 2 แผ่น จึงไม่คำนวณค่า r"], ["ข้อ", "เฉลย", ...CH, "ไม่ตอบ", "ตอบเกิน", "ร้อยละที่ตอบถูก", "ค่า p", "ค่า r"].map(H), ...a.rows.map(x => [C(x.q + 1), C(CH[x.k]), ...x.c.map((v, j) => ({ v, s: j === x.k ? 3 : 2 })), D(x.p * 100), D(x.p), D(x.r)])];
   return XLSX.build([{ name: "คะแนน", cols: [8, 51, 10, 12, ...s.key.map(() => 5.5)], rows, heights, images, freeze: [3, 4] }, { name: "วิเคราะห์รายข้อ", cols: [7, 8, 7, 7, 7, 7, 7, 9, 10, 17, 9, 9], rows: it, freeze: [1, 3] }]);

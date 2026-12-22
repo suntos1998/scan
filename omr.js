@@ -3,7 +3,7 @@
 (function (root) {
   "use strict";
   const S = 7, W = 148 * S, H = 210 * S; // ภาพที่ดัดตรงแล้ว 7 พิกเซลต่อมม.
-  const CORNERS = [[6, 6], [142, 6], [142, 204], [6, 204]];
+  const CORNERS = [[5, 5], [143, 5], [143, 205], [5, 205]];
   const LAYOUT = {
     30: { rows: 15, x0: 19, cw: 60, hp: 9, vp: 7.65, r: 3.1, y0: 81 },
     50: { rows: 17, x0: 12, cw: 43, hp: 6.8, vp: 6.85, r: 2.6, y0: 80 }
@@ -104,9 +104,13 @@
   function verify(g, w, h, q) {
     const hm = homography(CORNERS, q.map(p => [p.x, p.y]));
     if (!hm) return null;
-    const dark = patch(g, w, h, hm, 71.75, 203.75, 0.7), right = patch(g, w, h, hm, 76.75, 203.75, 0.5);
-    const whites = [[64, 203.75], [84, 203.75], [71.75, 199.3], [13, 204], [135, 204], [6, 13], [142, 13], [6, 196], [142, 196]].map(p => patch(g, w, h, hm, p[0], p[1], 0.6));
-    if (dark < 0 || right < 0 || whites.some(v => v < 0)) return null;
+    // กระดาษโค้งทำให้เครื่องหมายด้านล่างเลื่อนขึ้นลงได้ จึงหาตำแหน่งที่ดำที่สุดก่อน
+    let my = 203.75, dark = 999;
+    for (const o of [0, -0.8, 0.8, -1.6, 1.6]) { const v = patch(g, w, h, hm, 71.75, 203.75 + o, 0.7); if (v >= 0 && v < dark - 2) { dark = v; my = 203.75 + o; } }
+    if (dark === 999) return null;
+    const right = patch(g, w, h, hm, 76.75, my, 0.5);
+    const whites = [[64, my], [84, my], [71.75, my - 4.45], [13, 204], [135, 204], [6, 13], [142, 13], [6, 196], [142, 196]].map(p => patch(g, w, h, hm, p[0], p[1], 0.6));
+    if (right < 0 || whites.some(v => v < 0)) return null;
     const near = (whites[0] + whites[1] + whites[2]) / 3;
     if (dark > Math.min(...whites.slice(0, 3)) * 0.72) return null;
     if (Math.min(...whites) < Math.max(...whites) * 0.28) return null;
@@ -142,7 +146,7 @@
           for (const q of o) {
             const v = verify(g, w, h, q);
             if (!v) continue;
-            const sc = v.score - Math.abs(e - 0.687) * 200 - (mx / mn - 1) * 20;
+            const sc = v.score - Math.abs(e - 0.69) * 200 - (mx / mn - 1) * 20;
             if (!best || sc > best.sc) best = { sc, n: v.n, pts: q.map(p => ({ x: p.x, y: p.y, a: p.a })) };
           }
         }
@@ -158,10 +162,10 @@
       const R = side * 0.8, x0 = Math.max(0, Math.floor(cx - R)), x1 = Math.min(w - 1, Math.ceil(cx + R)), y0 = Math.max(0, Math.floor(cy - R)), y1 = Math.min(h - 1, Math.ceil(cy + R));
       let lo = 255, hi = 0;
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const v = g[y * w + x]; if (v < lo) lo = v; if (v > hi) hi = v; }
-      const T = lo + (hi - lo) * 0.6; let s = 0, sx = 0, sy = 0;
+      const T = lo + (hi - lo) * 0.32; let s = 0, sx = 0, sy = 0;
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
         const d = T - g[y * w + x];
-        if (d > 0) { const k = Math.min(d, (hi - lo) * 0.3); s += k; sx += k * x; sy += k * y; }
+        if (d > 0) { const k = Math.min(d, (hi - lo) * 0.16); s += k; sx += k * x; sy += k * y; }
       }
       if (!s) break;
       cx = sx / s; cy = sy / s;
@@ -206,22 +210,28 @@
         for (let i = k; i < k + 3; i++) { const q = c * L.rows + i; if (i < L.rows && q < n) for (let j = 0; j < 5; j++) pts.push(bubble(n, q, j)); }
         if (!pts.length) continue;
         let bs = -1e9, bx = 0, by = 0;
-        for (let dy = -1.4; dy <= 1.41; dy += 0.2) for (let dx = -1.4; dx <= 1.41; dx += 0.2) {
-          let s = 0;
+        const tryAt = (dx, dy) => {
+          let t = 0;
           for (const p of pts) for (let a = 0; a < 24; a += 2) {
             const [u, v] = CIRC[a];
-            s += at(g, p[0] + dx + u * L.r * 1.25, p[1] + dy + v * L.r * 1.25) - at(g, p[0] + dx + u * L.r, p[1] + dy + v * L.r);
+            t += at(g, p[0] + dx + u * L.r * 1.25, p[1] + dy + v * L.r * 1.25) - at(g, p[0] + dx + u * L.r, p[1] + dy + v * L.r);
           }
-          s = s / (pts.length * 12) - (dx * dx + dy * dy) * 2;
-          if (s > bs) { bs = s; bx = dx; by = dy; }
-        }
+          t = t / (pts.length * 12) - (dx * dx + dy * dy);
+          if (t > bs) { bs = t; bx = dx; by = dy; }
+        };
+        // หยาบก่อนแล้วค่อยละเอียด ค้นได้ไกล 2.4 มม.
+        for (let y = -8; y <= 8; y++) for (let x = -8; x <= 8; x++) tryAt(x * 0.3, y * 0.3);
+        const x0 = bx, y0 = by;
+        for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) tryAt(x0 + x * 0.1, y0 + y * 0.1);
         cen.push({ k: k + 1, dx: bx, dy: by, s: bs });
       }
       off.push(cen);
     }
     const all = off.flat(), sharp = all.reduce((a, b) => a + b.s, 0) / all.length;
+    // ถ้าจับมุมพลาด บางกลุ่มจะไม่เจอเส้นวงหรือเลื่อนจนสุดระยะ
+    const ringed = all.map(b => b.s + b.dx * b.dx + b.dy * b.dy).sort((a, b) => a - b);
     return {
-      sharp,
+      sharp, low: ringed[0], mid: ringed[ringed.length >> 1], far: Math.max(...all.map(b => Math.max(Math.abs(b.dx), Math.abs(b.dy)))),
       at(q) {
         const c = off[Math.floor(q / L.rows)], k = q % L.rows;
         if (k <= c[0].k) return c[0];
@@ -298,15 +308,15 @@
       else a = OVER;
       ans.push(a); why.push(w);
     }
-    return { ans, why, fills, cross, sharp: al.sharp };
+    return { ans, why, fills, cross, sharp: al.sharp, low: al.low, mid: al.mid, far: al.far };
   }
 
   // ลายมือชื่อ ชั้น เลขที่ ย่อเป็นตาราง ใช้เทียบว่าเป็นแผ่นเดิมหรือไม่
   function signature(g) {
     const v = []; let ink = 0;
-    for (const [x0, x1] of [[31, 90], [130.5, 141]]) {
-      const wh = white(g, x0, 26.5, x1, 34.5);
-      for (let y = 27; y < 34; y += 1.2) for (let x = x0 + 1; x < x1 - 1; x += 1.2) {
+    for (const [x0, x1] of [[33, 89], [126, 137]]) {
+      const wh = white(g, x0, 27.7, x1, 35.7);
+      for (let y = 28; y < 35; y += 1.2) for (let x = x0 + 1; x < x1 - 1; x += 1.2) {
         let s = 0;
         for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) s += at(g, x + i * 0.4, y + j * 0.4);
         const d = Math.max(0, 1 - s / 16 / wh - 0.05); v.push(d); ink += d;
@@ -337,7 +347,9 @@
     const v = verify(g, w, h, pts);
     if (!v) return null;
     const rc = rectify(data, w, h, pts), rd = read(rc.gray, v.n);
-    return Object.assign(rd, { n: v.n, rgba: rc.rgba, gray: rc.gray, sig: signature(rc.gray), pts, px: Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) / 136 });
+    // ตำแหน่งวงไม่แน่นอน (เงาทับมุมหรือกระดาษโค้งมาก) ห้ามให้คะแนน
+    if (rd.far > 2.35 || rd.low < rd.mid * 0.3 || rd.mid < 15) return { unsure: true, n: v.n };
+    return Object.assign(rd, { n: v.n, rgba: rc.rgba, gray: rc.gray, sig: signature(rc.gray), pts, px: Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) / 138 });
   }
 
   root.OMR = { S, W, H, LAYOUT, BLANK, OVER, CORNERS, bubble, toGray, homography, apply, detect, process, read, sameName, isSame };
