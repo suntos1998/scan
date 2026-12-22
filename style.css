@@ -40,3 +40,12 @@ label{display:block;font-size:15px}label input,label select{display:block;width:
 a.dl{display:block;text-align:center;border:1.5px solid var(--g);border-radius:12px;padding:11px;color:inherit;text-decoration:none;font-weight:700}
 [hidden]{display:none!important}
 .seg button{white-space:nowrap;padding:6px 12px}
+.o:disabled{opacity:.4}
+.aim{--a:#fff;position:absolute;left:50%;top:calc(50% - 24px);transform:translate(-50%,-50%);width:min(92vw,calc((100vh - 270px)*.705));width:min(92vw,calc((100dvh - 270px)*.705));aspect-ratio:148/210;border-radius:10px;box-shadow:0 0 0 200vmax #1c261173;pointer-events:none}
+.aim.on{--a:#b6e07f}
+.aim i{position:absolute;width:40px;height:40px;border:0 solid var(--a);filter:drop-shadow(0 0 2px #000)}
+.aim i::after{content:"";position:absolute;width:15px;height:15px;border:2px dashed var(--a)}
+.aim i:nth-child(1){left:0;top:0;border-width:5px 0 0 5px;border-top-left-radius:10px}.aim i:nth-child(1)::after{left:4px;top:4px}
+.aim i:nth-child(2){right:0;top:0;border-width:5px 5px 0 0;border-top-right-radius:10px}.aim i:nth-child(2)::after{right:4px;top:4px}
+.aim i:nth-child(3){right:0;bottom:0;border-width:0 5px 5px 0;border-bottom-right-radius:10px}.aim i:nth-child(3)::after{right:4px;bottom:4px}
+.aim i:nth-child(4){left:0;bottom:0;border-width:0 0 5px 5px;border-bottom-left-radius:10px}.aim i:nth-child(4)::after{left:4px;bottom:4px}
